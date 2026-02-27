@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Automation Workflow Blueprint</title>
+  <style>
+    body{font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:960px;margin:20px auto;padding:0 16px;color:#111}
+    h1{margin-bottom:8px}
+    .muted{color:#555}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    textarea,input,select,button{width:100%;padding:10px;border:1px solid #ccc;border-radius:8px;font-size:14px}
+    textarea{min-height:90px}
+    .card{border:1px solid #e5e5e5;border-radius:10px;padding:14px;margin-top:12px}
+    pre{white-space:pre-wrap;background:#fafafa;padding:12px;border-radius:8px;border:1px solid #eee}
+    @media(max-width:760px){.grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <h1>Automation Workflow Blueprint</h1>
+  <p class="muted">把“我想自动化XX”快速变成可执行的流程蓝图、字段清单和验收标准（纯前端，无登录、无API）。</p>
+
+  <div class="grid">
+    <div>
+      <label>场景名称</label>
+      <input id="name" placeholder="例如：内容选题到发布" />
+    </div>
+    <div>
+      <label>频率</label>
+      <select id="freq">
+        <option>每天</option><option>每周</option><option>按需触发</option><option>实时</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div>
+      <label>触发条件（逗号分隔）</label>
+      <input id="triggers" placeholder="例如：新表单提交, 每天09:00" />
+    </div>
+    <div>
+      <label>目标输出</label>
+      <input id="output" placeholder="例如：发布草稿链接+待办卡片" />
+    </div>
+  </div>
+
+  <label>现有步骤（每行一步）</label>
+  <textarea id="steps" placeholder="收集素材
+整理提纲
+生成初稿
+审核发布"></textarea>
+
+  <label>痛点/约束（每行一条）</label>
+  <textarea id="pain" placeholder="人工复制粘贴太多
+经常漏发
+不能使用付费API"></textarea>
+
+  <div class="grid">
+    <button id="gen">生成蓝图</button>
+    <button id="copy">复制结果</button>
+  </div>
+
+  <div class="card">
+    <strong>输出结果</strong>
+    <pre id="result">点击“生成蓝图”...</pre>
+  </div>
+
+<script>
+function splitLines(v){return v.split('\n').map(s=>s.trim()).filter(Boolean)}
+function splitComma(v){return v.split(',').map(s=>s.trim()).filter(Boolean)}
+function make(){
+  const name=document.getElementById('name').value.trim()||'未命名流程';
+  const freq=document.getElementById('freq').value;
+  const triggers=splitComma(document.getElementById('triggers').value);
+  const output=document.getElementById('output').value.trim()||'未定义输出';
+  const steps=splitLines(document.getElementById('steps').value);
+  const pain=splitLines(document.getElementById('pain').value);
+
+  const normalized=steps.map((s,i)=>`${i+1}. ${s}`);
+  const checks=[
+    `是否在 ${freq} 内稳定触发`,
+    `是否产出：${output}`,
+    `失败后是否可重试且不重复执行`,
+    `是否保留执行日志（时间、输入、输出）`
+  ];
+  const fields=[
+    'run_id','trigger_source','input_payload','owner','status','started_at','finished_at','error_message','output_link'
+  ];
+  const suggestions=[];
+  if(pain.some(p=>p.includes('复制')||p.includes('粘贴'))) suggestions.push('把重复搬运步骤改为字段映射模板（Input → Output）');
+  if(pain.some(p=>p.includes('漏'))) suggestions.push('增加失败重试 + 每日补偿任务（补跑昨日失败）');
+  if(pain.some(p=>p.includes('付费API')||p.includes('预算'))) suggestions.push('优先本地规则引擎和公开数据源，避免付费依赖');
+  if(suggestions.length===0) suggestions.push('先做最小闭环：单触发器 + 单输出通道 + 可观测日志');
+
+  const text = `# ${name} 自动化蓝图\n\n`+
+`## 1) 目标\n- 频率：${freq}\n- 触发：${triggers.length?triggers.join(' / '):'未定义'}\n- 输出：${output}\n\n`+
+`## 2) 当前流程\n${normalized.length?normalized.join('\n'):'1. 待补充'}\n\n`+
+`## 3) 建议自动化拆分\n`+
+`A. 触发层：接收触发事件并校验必填字段\n`+
+`B. 处理层：按规则转换、去重、路由\n`+
+`C. 执行层：写入目标系统并记录结果\n`+
+`D. 监控层：失败告警 + 每日汇总\n\n`+
+`## 4) 必备字段\n- ${fields.join('\n- ')}\n\n`+
+`## 5) 验收标准\n- ${checks.join('\n- ')}\n\n`+
+`## 6) 风险与改进\n- ${suggestions.join('\n- ')}`;
+  document.getElementById('result').textContent=text;
+}
+document.getElementById('gen').onclick=make;
+document.getElementById('copy').onclick=async()=>{
+  const text=document.getElementById('result').textContent;
+  await navigator.clipboard.writeText(text);
+  alert('已复制');
+}
+</script>
+</body>
+</html>
